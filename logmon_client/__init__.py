@@ -24,6 +24,12 @@ de cada uno. Si LogMon está caído, la app no se entera.
 from logmon_client.client import Contadores, FuenteDesconocida, LogMon as _LogMonBase
 from logmon_client.contexto import anotar, paso
 from logmon_client.middleware import LogMonMiddleware
+from logmon_client.switch_history import (
+    SwitchHistoryItem,
+    SwitchHistoryPanel,
+    build_demo_switch_history,
+    show_switch_history_panel,
+)
 
 __all__ = [
     "LogMon",
@@ -32,6 +38,10 @@ __all__ = [
     "FuenteDesconocida",
     "paso",
     "anotar",
+    "SwitchHistoryItem",
+    "SwitchHistoryPanel",
+    "build_demo_switch_history",
+    "show_switch_history_panel",
 ]
 
 
@@ -60,3 +70,4 @@ class LogMon(_LogMonBase):
             app.add_event_handler("shutdown", self.cerrar)
         except AttributeError:  # pragma: no cover - apps ASGI mínimas
             pass
+
