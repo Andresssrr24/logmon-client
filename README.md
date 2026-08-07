@@ -86,12 +86,31 @@ en un script o en un test sin tocar nada.
 
 ---
 
-## Se configura por nombre, no por id
+## Configuración de la fuente y la credencial
 
-La fuente se indica por su nombre (`fuente="ventas"`), no por el `source_id` que
-genera la base. El cliente lo resuelve contra `GET /api/sources` en el primer
-envío y lo cachea. Si la fuente no existe, avisa **una vez** en el log de la app
-y descarta: no queremos que instrumentar llene la salida de errores repetidos.
+Con LogMon en **modo abierto** alcanza con el nombre: el cliente lo resuelve
+contra `GET /api/sources` en el primer envío y lo cachea. Si la fuente no existe,
+avisa **una vez** en el log de la app y descarta, para no llenar la salida de
+errores repetidos.
+
+Cuando LogMon **exige autenticación** cambia el planteo:
+
+```python
+logmon = LogMon(
+    base_url="http://localhost:8000",
+    ingest_key="lmk_...",     # se emite en POST /api/sources/{nombre}/keys
+    source_id="src-ventas",   # el id, no el nombre
+)
+```
+
+Hay que pasar el `source_id` porque **listar fuentes es un endpoint de
+administración**: exige la clave de admin, que una app instrumentada no tiene por
+qué conocer. Si se configura sólo el nombre con una key de ingesta, el cliente
+recibe 403 al resolverlo y avisa exactamente eso, en vez de propagar un error de
+HTTP suelto.
+
+La key viaja en el header `X-API-Key` de cada envío. Una credencial inválida da
+401 y **no se reintenta**: no va a mejorar sola.
 
 ---
 

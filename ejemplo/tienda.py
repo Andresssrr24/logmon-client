@@ -16,6 +16,7 @@ y despues generar trafico:
 """
 
 import asyncio
+import os
 import random
 
 from fastapi import FastAPI, HTTPException
@@ -25,7 +26,18 @@ from logmon_client import LogMon, paso
 
 app = FastAPI(title="Tienda de ejemplo")
 
-logmon = LogMon(base_url="http://localhost:8000", fuente="ventas", parent_type="API")
+# Con LogMon en modo abierto alcanza con el nombre de la fuente. Cuando exige
+# autenticación hay que pasar la key de ingesta y el source_id: listar fuentes
+# es un endpoint de administración y esta app no tiene esa clave.
+#
+#   LOGMON_INGEST_KEY=lmk_...  LOGMON_SOURCE_ID=src-...  make ejemplo
+logmon = LogMon(
+    base_url=os.getenv("LOGMON_URL", "http://localhost:8000"),
+    fuente="ventas",
+    parent_type="API",
+    ingest_key=os.getenv("LOGMON_INGEST_KEY", ""),
+    source_id=os.getenv("LOGMON_SOURCE_ID", ""),
+)
 logmon.instrumentar(app)
 
 

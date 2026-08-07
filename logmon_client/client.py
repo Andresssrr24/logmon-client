@@ -59,17 +59,20 @@ class LogMon:
         base_url: str = "http://localhost:8000",
         fuente: str = "",
         parent_type: str = "API",
+        ingest_key: str = "",
+        source_id: str = "",
         cola_max: int = 1000,
         workers: int = 2,
         timeout: float = 3.0,
         reintentos: int = 2,
     ) -> None:
-        if not fuente:
-            raise ValueError("Hay que indicar el nombre de la fuente")
+        if not fuente and not source_id:
+            raise ValueError("Hay que indicar el nombre de la fuente o su source_id")
 
         self.base_url = base_url.rstrip("/")
         self.fuente = fuente
         self.parent_type = parent_type
+        self.ingest_key = ingest_key
         self.cola_max = cola_max
         self.workers_n = workers
         self.timeout = timeout
@@ -80,7 +83,8 @@ class LogMon:
         self._cola: Optional[asyncio.Queue] = None
         self._tareas: List[asyncio.Task] = []
         self._http: Optional[httpx.AsyncClient] = None
-        self._source_id: Optional[str] = None
+        # Si viene dado, no hace falta resolver el nombre contra la API.
+        self._source_id: Optional[str] = source_id or None
         self._lock_resolucion: Optional[asyncio.Lock] = None
         self._aviso_fuente_dado = False
 
@@ -99,7 +103,11 @@ class LogMon:
 
         self._cola = asyncio.Queue(maxsize=self.cola_max)
         self._lock_resolucion = asyncio.Lock()
-        self._http = httpx.AsyncClient(timeout=self.timeout)
+        # La key va como cabecera por defecto. LogMon la acepta en la ingesta y
+        # la rechaza en administración, que es justo lo que convierte el intento
+        # de resolver el nombre de la fuente en un 403 con mensaje claro.
+        cabeceras = {"X-API-Key": self.ingest_key} if self.ingest_key else {}
+        self._http = httpx.AsyncClient(timeout=self.timeout, headers=cabeceras)
         self._tareas = [asyncio.create_task(self._worker()) for _ in range(self.workers_n)]
 
     # -- entrada -----------------------------------------------------------
@@ -124,7 +132,14 @@ class LogMon:
     # -- salida ------------------------------------------------------------
 
     async def _resolver_fuente(self) -> Optional[str]:
-        """Traduce el nombre de la fuente a su source_id. Cachea el resultado."""
+        """Traduce el nombre de la fuente a su source_id. Cachea el resultado.
+
+        ``GET /api/sources`` es un endpoint de **administración**: con la
+        autenticación activada exige la clave de admin, que una app
+        instrumentada no tiene por qué conocer. Por eso, en cuanto LogMon pide
+        credenciales, la forma correcta de configurar el cliente es pasarle
+        ``source_id`` directamente junto con su ``ingest_key``.
+        """
 
         if self._source_id is not None:
             return self._source_id
@@ -134,6 +149,15 @@ class LogMon:
                 return self._source_id
 
             resp = await self._http.get(f"{self.base_url}/api/sources")  # type: ignore[union-attr]
+
+            if resp.status_code in (401, 403):
+                raise FuenteDesconocida(
+                    "No se pudo resolver el nombre de la fuente: listar fuentes "
+                    "es un endpoint de administración y este cliente sólo tiene "
+                    "credencial de ingesta. Configurá LogMon(source_id=...) con "
+                    "el id de la fuente en vez de su nombre."
+                )
+
             resp.raise_for_status()
 
             for fuente in resp.json():
